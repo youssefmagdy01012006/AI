@@ -1,0 +1,73 @@
+# AI-Powered Action Recognition & Live Captioning
+# Python 3.10+ required
+
+# ============================================
+# Core Web Interface
+# ============================================
+gradio>=4.0.0
+
+# ============================================
+# Deep Learning Framework
+# ============================================
+# For GPU support, install with:
+# pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu121
+torch>=2.0.0
+torchvision
+torchaudio
+
+# ============================================
+# Object Detection (YOLO11 / YOLOv8)
+# ============================================
+ultralytics>=8.3.0
+
+# ============================================
+# Pose / Gesture (optional helper)
+# ============================================
+mediapipe>=0.10.14
+
+# ============================================
+# Speech Recognition (Faster Whisper only)
+# ============================================
+faster-whisper>=1.0.0
+SpeechRecognition>=3.10.0
+
+# ============================================
+# Video/Image Processing
+# ============================================
+opencv-python>=4.8.0
+numpy>=1.24.0
+Pillow>=10.0.0
+moviepy>=1.0.3
+
+# ============================================
+# Audio Processing
+# ============================================
+pydub>=0.25.0
+soundfile>=0.12.0
+scipy>=1.11.0
+noisereduce>=3.0.0
+
+# ============================================
+# Arabic Text Support
+# ============================================
+arabic-reshaper>=3.0.0
+python-bidi>=0.4.2
+
+# ============================================
+# Optional: Microphone Input (for webcam mode)
+# ============================================
+# PyAudio  # Uncomment if using webcam with microphone
+# Note: PyAudio may require additional setup:
+# Windows: pip install pipwin && pipwin install pyaudio
+# Linux: sudo apt install portaudio19-dev && pip install pyaudio
+
+# ============================================
+# LLM Integration (optional summarization)
+# ============================================
+ollama>=0.4.0
+
+# ============================================
+# Other Dependencies
+# ============================================
+transformers>=4.40.0
+yt-dlp>=2024.1.0
