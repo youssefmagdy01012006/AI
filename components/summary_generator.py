@@ -1,127 +1,82 @@
+# -*- coding: utf-8 -*-
+"""
+summary_generator.py
+────────────────────
+Builds the final human-readable summary panel shown in the UI.
+"""
+from typing import List, Dict, Any
 from components.transcript_utils import _clean_transcript, _smart_summarize
 
 
+def _fmt_duration(sec: float) -> str:
+    """Format seconds as m:ss or h:mm:ss."""
+    sec = int(max(0, sec))
+    h, rem = divmod(sec, 3600)
+    m, s   = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def generate_summary(
-    segments_list: list,
-    action_events: list,
+    segments_list: List[Dict[str, Any]],
+    action_events: List[str],
     duration_sec: float,
     scene_desc: str = "",
     lang_code: str = "en",
 ) -> str:
-    """Concise key-points summary. Language matches audio (en/ar)."""
-    import re
+    """
+    Generate a structured, language-matched video summary.
 
+    Sections (both languages):
+      • Video metadata  (duration + word count)
+      • Speech summary  (AI-generated or extractive fallback)
+      • Detected activities (deduplicated, max 10)
+    """
+    # 1. Process Text and Metadata Safely
+    full_text = " ".join(
+        str(s.get("text", "")).strip() 
+        for s in segments_list 
+        if s and isinstance(s, dict) and s.get("text")
+    )
+    
+    has_speech = bool(full_text.strip())
+    word_count = len(full_text.split()) if has_speech else 0
+    dur_str    = _fmt_duration(duration_sec) if duration_sec > 0 else "—"
+
+    # 2. Deduplicate action events while preserving order safely
+    seen_acts, unique_actions = set(), []
+    for evt in action_events:
+        if not evt or not isinstance(evt, str):
+            continue
+        cleaned_evt = evt.strip()
+        key = cleaned_evt.lower()
+        if key and key not in seen_acts:
+            seen_acts.add(key)
+            unique_actions.append(cleaned_evt)
+
+    # 3. Dynamic Localized UI Strings (Removes duplication)
     is_ar = lang_code == "ar"
-    mins = int(duration_sec // 60)
-    secs = int(duration_sec % 60)
-
-    person_actions: dict = {}
-    action_counts: dict = {}
-
-    ACTION_KEYWORDS = [
-        "Walking by tensorflow",
-        "Running",
-        "Sitting",
-        "Standing",
-        "Jumping",
-        "Waving",
-        "Pointing",
-        "Bending",
-        "Raising",
-    ]
-
-    for event in action_events:
-        m = re.search(r'Person (\d+): (.+)', event)
-        if m:
-            pid, raw_act = m.group(1), m.group(2)
-            person_actions.setdefault(pid, set())
-            for kw in ACTION_KEYWORDS:
-                if kw in raw_act:
-                    person_actions[pid].add(kw)
-                    action_counts[kw] = action_counts.get(kw, 0) + 1
-
-    unique_ids = sorted(int(p) for p in person_actions.keys())
-    real_people = 0
-    if unique_ids:
-        real_people = 1
-        for i in range(1, len(unique_ids)):
-            if unique_ids[i] - unique_ids[i - 1] > 20:
-                real_people += 1
-
-    primary = ""
-    for act, _ in sorted(action_counts.items(), key=lambda x: -x[1]):
-        if act.lower() != "standing":
-            primary = act.lower()
-            break
-
-    MIN_COUNT = 20
-    filtered = {
-        a: c
-        for a, c in action_counts.items()
-        if c >= MIN_COUNT and a.lower() != "standing"
+    i18n = {
+        "meta": f"📹 مدة الفيديو: {dur_str}   |   الكلمات المكتشفة: {word_count:,}" if is_ar else f"📹 Duration: {dur_str}   |   Words detected: {word_count:,}",
+        "title": "🌟 ملخص المحتوى:" if is_ar else "🌟 Speech Summary:",
+        "fail": "تعذّر توليد الملخص." if is_ar else "Summary could not be generated.",
+        "none": "🌟 لم يُكتشف كلام في هذا الفيديو." if is_ar else "🌟 No speech detected in this video.",
+        "acts": "🎯 الأنشطة المرصودة:" if is_ar else "🎯 Detected Activities:"
     }
 
-    full_text = " ".join(
-        s["text"].strip() for s in segments_list if s.get("text", "").strip()
-    )
+    lines = [i18n["meta"], ""]
 
-    has_people = real_people > 0 and bool(filtered)
-    has_speech = bool(full_text.strip())
-
-    lines = []
-
-    if is_ar:
-        ACTION_AR = {
-            "walking by tensorflow": "المشي",
-            "running": "الجرى",
-            "sitting": "الجلوس",
-            "jumping": "القفز",
-            "waving": "التلويح",
-            "pointing": "الإشارة",
-            "bending": "الانحناء",
-            "raising": "رفع اليد",
-        }
-        lines.append(f"⏱️ المدة: {mins}:{secs:02d}")
-        lines.append("")
-
-        if has_people:
-            people_ar = "شخص واحد" if real_people == 1 else f"{real_people} أشخاص"
-            primary_ar = ACTION_AR.get(primary, primary)
-            lines.append(
-                f"👅 الأشخاص: {people_ar} | النشاط الرئيسي: {primary_ar}"
-            )
-            top_actions = sorted(filtered.items(), key=lambda x: -x[1])[:4]
-            acts_str = " | ".join(ACTION_AR.get(a.lower(), a) for a, _ in top_actions)
-            lines.append(f"🎳 الحركات: {acts_str}")
-            lines.append("")
-
-        if has_speech:
-            clean_text = _clean_transcript(segments_list)
-            summary_text = _smart_summarize(clean_text, "ar")
-            lines.append("🌟 ملخص الكلام:")
-            lines.append(summary_text)
-        else:
-            lines.append("🌟 لم يتم اكتشاف كلام.")
-
+    # 4. Generate Speech Summary Section
+    if has_speech:
+        clean_text = _clean_transcript(segments_list)
+        summary_text = _smart_summarize(clean_text, lang_code)
+        lines.append(i18n["title"])
+        lines.append(summary_text if summary_text else i18n["fail"])
     else:
-        lines.append(f"⏱️ Duration: {mins}:{secs:02d}")
-        lines.append("")
+        lines.append(i18n["none"])
 
-        if has_people:
-            people_str = "1 person" if real_people == 1 else f"{real_people} people"
-            lines.append(f"👥 People: {people_str} | Main activity: {primary}")
-            top_actions = sorted(filtered.items(), key=lambda x: -x[1])[:4]
-            acts_str = " | ".join(a for a, _ in top_actions)
-            lines.append(f"🎳 Actions: {acts_str}")
-            lines.append("")
-
-        if has_speech:
-            clean_text = _clean_transcript(segments_list)
-            summary_text = _smart_summarize(clean_text, "en")
-            lines.append("🌟 Speech Summary:")
-            lines.append(summary_text)
-        else:
-            lines.append("🌟 No speech detected.")
+    # 5. Append Activities Section
+    if unique_actions:
+        lines.extend(["", i18n["acts"]])
+        lines.extend(f"  • {evt}" for evt in unique_actions[:10])
 
     return "\n".join(lines)
-
